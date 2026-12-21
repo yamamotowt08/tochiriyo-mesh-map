@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>土地利用メッシュ地図</title>
+<meta name="description" content="国土数値情報「土地利用細分メッシュ」（令和3年度・100m）を全国どこでも地図で見られます。マスをクリックすると土地利用の種類とメッシュコードが出ます。">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root {
+    --bg: #f5f7fa; --card: #ffffff; --text: #1f2933; --sub: #52606d; --line: #d9e2ec;
+    --accent: #1f4e79; --accent-2: #2e75b6; --soft: #eef3f9; --ng: #b42318;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12161c; --card: #1b2129; --text: #e6eaef; --sub: #a6b0bb; --line: #2c3540;
+      --accent: #8cb8e6; --accent-2: #5b9bd8; --soft: #222b36; --ng: #ff8a80;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #12161c; --card: #1b2129; --text: #e6eaef; --sub: #a6b0bb; --line: #2c3540;
+    --accent: #8cb8e6; --accent-2: #5b9bd8; --soft: #222b36; --ng: #ff8a80;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.6;
+         font-family: "游ゴシック", "Yu Gothic", "Meiryo", "Hiragino Sans", sans-serif;
+         display: grid; grid-template-columns: clamp(290px, 30vw, 340px) minmax(0, 1fr); }
+  #side { height: 100vh; overflow-y: auto; padding: 18px 14px 24px; border-right: 1px solid var(--line); background: var(--bg); }
+  #map { height: 100vh; background: #dfe6ec; }
+  h1 { margin: 0; font-size: 1.35rem; color: var(--accent); }
+  .lead { margin: 2px 0 12px; color: var(--sub); font-size: .88rem; }
+  .example { background: var(--soft); border-radius: 10px; padding: 8px 12px; margin: 0 0 14px; font-size: .86rem; }
+  .ex-arrow { color: var(--accent-2); font-weight: bold; margin: 0 3px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+  .card h2 { margin: 0 0 8px; font-size: 1rem; display: flex; align-items: center; gap: 8px; }
+  .num { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-2); color: #fff;
+         align-items: center; justify-content: center; font-size: .8rem; flex: none; }
+  form { display: flex; gap: 6px; }
+  input[type=search] { flex: 1; min-width: 0; font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px;
+                       background: var(--card); color: var(--text); }
+  button { font: inherit; font-weight: bold; border-radius: 8px; padding: 6px 12px; cursor: pointer;
+           border: 1px solid var(--accent-2); background: var(--accent-2); color: #fff; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent-2) 55%, transparent); outline-offset: 1px; }
+  .hits { margin: 6px 0 0; padding: 0; list-style: none; font-size: .86rem; }
+  .hits li { margin: 0; }
+  .hits a { color: var(--accent-2); cursor: pointer; text-decoration: none; display: block; padding: 2px 0; }
+  .hits a:hover { text-decoration: underline; }
+  .msg { color: var(--sub); font-size: .84rem; margin: 6px 0 0; min-height: 1.2em; }
+  .msg.ng { color: var(--ng); }
+  .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 8px; margin: 0; padding: 0; list-style: none; font-size: .8rem; }
+  .legend li { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .chip { width: 14px; height: 14px; border-radius: 3px; flex: none; border: 1px solid rgba(0,0,0,.25); }
+  .ctl { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); gap: 6px 8px; align-items: center; margin-top: 10px; font-size: .88rem; }
+  .ctl input[type=range] { width: 100%; }
+  .ctl select { font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  .zoom-note { font-size: .8rem; color: var(--sub); margin: 8px 0 0; }
+  .info-empty { color: var(--sub); font-size: .88rem; margin: 0; }
+  .kind { display: flex; align-items: center; gap: 8px; font-size: 1.15rem; font-weight: bold; margin: 0 0 6px; }
+  .kind .chip { width: 20px; height: 20px; }
+  .kv { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 2px 8px; font-size: .86rem; margin: 0; }
+  .kv dt { color: var(--sub); }
+  .kv dd { margin: 0; font-variant-numeric: tabular-nums; word-break: break-all; }
+  .src { font-size: .76rem; color: var(--sub); margin: 14px 0 0; }
+  .src a { color: var(--accent-2); }
+  #loading { position: absolute; z-index: 1000; top: 10px; right: 10px; background: rgba(255,255,255,.92); color: #333;
+             border-radius: 8px; padding: 4px 10px; font-size: .84rem; box-shadow: 0 1px 4px rgba(0,0,0,.25); display: none; }
+  .leaflet-container { font-family: inherit; }
+  @media (max-width: 600px) {
+    body { display: flex; flex-direction: column; height: auto; }
+    #map { height: 58vh; order: -1; }
+    #side { height: auto; border-right: none; overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<aside id="side">
+  <h1>土地利用メッシュ地図</h1>
+  <p class="lead">国土数値情報「土地利用細分メッシュ」（令和3年度・100m）を、全国どこでも見られます。</p>
+  <p class="example">たとえば「徳島市」と入れてさがす<span class="ex-arrow">→</span>色のマスをクリック<span class="ex-arrow">→</span>「建物用地」とメッシュコードが出る</p>
+
+  <section class="card">
+    <h2><span class="num">1</span>場所をさがす</h2>
+    <form id="searchForm">
+      <input type="search" id="q" placeholder="地名・住所・メッシュコード" aria-label="地名・住所・メッシュコード" autocomplete="off">
+      <button type="submit">さがす</button>
+    </form>
+    <ul class="hits" id="hits"></ul>
+    <p class="msg" id="searchMsg"></p>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">2</span>色のマスをクリック</h2>
+    <div id="info"><p class="info-empty">地図のマスをクリックすると、ここに種類が出ます。</p></div>
+  </section>
+
+  <section class="card">
+    <h2>色の見方</h2>
+    <ul class="legend" id="legend"></ul>
+    <div class="ctl">
+      <label for="opacity">濃さ</label><input type="range" id="opacity" min="0" max="100" value="70">
+      <label for="base">背景</label>
+      <select id="base">
+        <option value="pale">地図（うすい色）</option>
+        <option value="std">地図（ふつう）</option>
+        <option value="photo">航空写真</option>
+      </select>
+    </div>
+    <p class="zoom-note" id="zoomNote"></p>
+  </section>
+
+  <p class="src">出典：<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-L03-b-2021.html" target="_blank" rel="noopener">国土数値情報（土地利用細分メッシュデータ 令和3年度）</a>（国土交通省）を加工して作成。背景は<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>、場所さがしは国土地理院の地名検索を使っています。土地利用は衛星画像（2020〜2021年ごろ）から読み取ったもので、いまの様子とちがう所があります。</p>
+</aside>
+<div id="map"><div id="loading">読み込み中…</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+'use strict';
+// 番号は make_data.py の CODES と同じ順番（0 はデータなし）
+const KINDS = [
+  null,
+  { code: '0100', name: '田', color: '#f2e35c' },
+  { code: '0200', name: 'その他の農用地', color: '#e0a453' },
+  { code: '0500', name: '森林', color: '#2f8f3a' },
+  { code: '0600', name: '荒地', color: '#b5bd78' },
+  { code: '0700', name: '建物用地', color: '#e0453f' },
+  { code: '0901', name: '道路', color: '#8c8c8c' },
+  { code: '0902', name: '鉄道', color: '#3b3b3b' },
+  { code: '1000', name: 'その他の用地', color: '#b993d6' },
+  { code: '1100', name: '河川地及び湖沼', color: '#2b6fd6' },
+  { code: '1400', name: '海浜', color: '#efdfb0' },
+  { code: '1500', name: '海水域', color: '#a8d2f0' },
+  { code: '1600', name: 'ゴルフ場', color: '#8fdc86' },
+];
+const DATA_VER = 'dev';
+const N = 800;          // 1 区画（約 80km 四方）は 100m メッシュが 800×800
+const OV = 80;          // 広く見る用は 1km
+const KEEP = 48;        // 100m のデータを覚えておく区画の数（1 区画 640KB。古いものから忘れる）
+const DETAIL_ZOOM = 10; // ここから 100m メッシュで描く
+const EDGE_ZOOM = 15;   // ここからマスの境目に線
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---- 色 ----
+const PAL = new Uint32Array(13), PAL_EDGE = new Uint32Array(13);
+KINDS.forEach((k, i) => {
+  if (!k) return;
+  const n = parseInt(k.color.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  PAL[i] = (255 << 24 | b << 16 | g << 8 | r) >>> 0;
+  const f = 0.55;
+  PAL_EDGE[i] = (255 << 24 | Math.round(b * f) << 16 | Math.round(g * f) << 8 | Math.round(r * f)) >>> 0;
+});
+$('legend').innerHTML = KINDS.slice(1).map(k =>
+  `<li><span class="chip" style="background:${k.color}"></span>${esc(k.name)}</li>`).join('');
+
+// ---- データ（data/*.js を script で読む。ファイルを開いて使うときも動くように）----
+const canInflate = typeof DecompressionStream === 'function';
+async function inflate(b64) {
+  const bin = atob(b64), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  const stream = new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+let available = null;        // データのある区画の番号
+const overview = new Map();  // 区画 → 80×80
+const detail = new Map();    // 区画 → 800×800 か Promise か null（読めなかった）
+const waiting = new Map();   // 区画 → script が luPut を呼ぶのを待つ resolve
+let loadingCount = 0;
+
+function setLoading(d) {
+  loadingCount += d;
+  $('loading').style.display = loadingCount > 0 ? 'block' : 'none';
+}
+window.luPut = (code, b64) => { const r = waiting.get(code); if (r) { waiting.delete(code); r(b64); } };
+window.luOverview = async data => {
+  const codes = Object.keys(data);
+  await Promise.all(codes.map(async c => { overview.set(c, await inflate(data[c])); }));
+  available = new Set(codes);
+  layer.redraw();
+};
+function loadScript(src) {
+  return new Promise((ok, ng) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = ok; s.onerror = ng;
+    document.head.appendChild(s);
+  });
+}
+function getDetail(code) {
+  if (!code || !available || !available.has(code)) return Promise.resolve(null);
+  if (detail.has(code)) {
+    const v = detail.get(code);
+    detail.delete(code); detail.set(code, v); // 最近使った順に並べ直す
+    return Promise.resolve(v);
+  }
+  const p = (async () => {
+    setLoading(1);
+    try {
+      const got = new Promise(r => waiting.set(code, r));
+      await loadScript(`data/${code}.js?v=${DATA_VER}`);
+      const grid = await inflate(await got);
+      detail.delete(code); detail.set(code, grid); // いちばん新しい所に置く
+      for (const [k, v] of detail) {
+        if (detail.size <= KEEP) break;
+        if (v instanceof Uint8Array) detail.delete(k);
+      }
+      return grid;
+    } catch (e) {
+      waiting.delete(code);
+      detail.delete(code); // 次にまた読んでみる
+      return null;
+    } finally {
+      setLoading(-1);
+    }
+  })();
+  detail.set(code, p);
+  return p;
+}
+// 1次メッシュの番号（緯度×1.5 の 2 けた＋経度−100 の 2 けた）。日本の外は null
+const meshKey = (latIdx, lonIdx) => (latIdx < 0 || latIdx > 99 || lonIdx < 0 || lonIdx > 99) ? -1 : latIdx * 100 + lonIdx;
+const meshCode = (latIdx, lonIdx) => { const k = meshKey(latIdx, lonIdx); return k < 0 ? null : String(k).padStart(4, '0'); };
+
+// ---- 地図 ----
+const map = L.map('map', { zoomControl: true, minZoom: 5, maxZoom: 18, worldCopyJump: false }).setView([36.2, 138.0], 5);
+const GSI = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>';
+const bases = {
+  pale: L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', { maxZoom: 18, attribution: GSI }),
+  std: L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', { maxZoom: 18, attribution: GSI }),
+  photo: L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', { maxZoom: 18, attribution: GSI }),
+};
+let base = bases.pale.addTo(map);
+$('base').addEventListener('change', e => {
+  map.removeLayer(base);
+  base = bases[e.target.value].addTo(map);
+  base.bringToBack();
+});
+
+const LuLayer = L.GridLayer.extend({
+  createTile(coords, done) {
+    const size = this.getTileSize();
+    const tile = document.createElement('canvas');
+    tile.width = size.x; tile.height = size.y;
+    const z = coords.z, fine = z >= DETAIL_ZOOM, n = fine ? N : OV;
+    const world = size.x * Math.pow(2, z);
+    // 画素の行ごとの緯度・列ごとの経度 → 区画とマス（1 つ前の画素も計算して境目を見る）
+    const rows = [], cols = [];
+    for (let y = -1; y < size.y; y++) {
+      const t = Math.PI - 2 * Math.PI * (coords.y * size.y + y + 0.5) / world;
+      const v = Math.atan(Math.sinh(t)) * 180 / Math.PI * 1.5;
+      const li = Math.floor(v);
+      rows.push({ li, idx: (n - 1 - Math.floor((v - li) * n)) });
+    }
+    for (let x = -1; x < size.x; x++) {
+      const lon = (coords.x * size.x + x + 0.5) / world * 360 - 180;
+      const lo = Math.floor(lon);
+      cols.push({ li: lo - 100, idx: Math.floor((lon - lo) * n) });
+    }
+    const codes = new Set();
+    for (const a of new Set(rows.slice(1).map(r => r.li)))
+      for (const b of new Set(cols.slice(1).map(c => c.li))) codes.add(meshCode(a, b));
+    const draw = grids => {
+      const ctx = tile.getContext('2d');
+      const img = ctx.createImageData(size.x, size.y);
+      const px = new Uint32Array(img.data.buffer);
+      const edge = z >= EDGE_ZOOM;
+      let any = false;
+      for (let y = 0; y < size.y; y++) {
+        const r = rows[y + 1], rp = rows[y];
+        const rowEdge = edge && (r.idx !== rp.idx || r.li !== rp.li);
+        for (let x = 0; x < size.x; x++) {
+          const c = cols[x + 1];
+          const g = grids.get(meshKey(r.li, c.li));
+          if (!g) continue;
+          const k = g[r.idx * n + c.idx];
+          if (!k) continue;
+          const cp = cols[x];
+          px[y * size.x + x] = (rowEdge || (edge && (c.idx !== cp.idx || c.li !== cp.li))) ? PAL_EDGE[k] : PAL[k];
+          any = true;
+        }
+      }
+      if (any) ctx.putImageData(img, 0, 0);
+    };
+    if (!available) { setTimeout(() => done(null, tile), 0); return tile; }
+    const list = [...codes].filter(c => available.has(c));
+    if (!fine) {
+      draw(new Map(list.map(c => [+c, overview.get(c)])));
+      setTimeout(() => done(null, tile), 0);
+      return tile;
+    }
+    Promise.all(list.map(c => getDetail(c).then(g => [c, g]))).then(pairs => {
+      draw(new Map(pairs.filter(p => p[1]).map(p => [+p[0], p[1]])));
+      done(null, tile);
+    });
+    return tile;
+  },
+});
+const layer = new LuLayer({
+  opacity: 0.7, zIndex: 5, maxZoom: 18,
+  attribution: '<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-L03-b-2021.html" target="_blank" rel="noopener">国土数値情報（土地利用細分メッシュ R3）</a>を加工',
+}).addTo(map);
+$('opacity').addEventListener('input', e => layer.setOpacity(e.target.value / 100));
+
+function zoomNote() {
+  if (!canInflate) return;
+  $('zoomNote').textContent = map.getZoom() >= DETAIL_ZOOM
+    ? '100m メッシュで表示しています。' + (map.getZoom() >= EDGE_ZOOM ? 'マスの境目に線を引いています。' : 'もっと拡大するとマスの境目に線が出ます。')
+    : '広く見ているときは 1km ごとに一番多い種類です。拡大すると 100m メッシュになります。';
+}
+map.on('zoomend', zoomNote);
+zoomNote();
+
+// ---- 位置を URL に残す（再読み込みしても同じ所、URL を送れば同じ所が開く）----
+function readHash() {
+  const m = location.hash.match(/^#(\d+)\/(-?[\d.]+)\/(-?[\d.]+)/);
+  if (m) map.setView([+m[2], +m[3]], +m[1]);
+}
+readHash();
+map.on('moveend', () => {
+  const c = map.getCenter();
+  history.replaceState(null, '', `#${map.getZoom()}/${c.lat.toFixed(5)}/${c.lng.toFixed(5)}`);
+});
+window.addEventListener('hashchange', readHash);
+
+// ---- クリックしたマス ----
+let mark = null;
+function cellAt(lat, lng) {
+  const v = lat * 1.5, li = Math.floor(v), lo = Math.floor(lng);
+  const row = Math.floor((v - li) * N), col = Math.floor((lng - lo) * N); // row は南から
+  const code = meshCode(li, lo - 100);
+  const d = n => String(n);
+  const m2 = d(Math.floor(row / 100)) + d(Math.floor(col / 100));
+  const m3 = d(Math.floor(row / 10) % 10) + d(Math.floor(col / 10) % 10);
+  const m4 = d(row % 10) + d(col % 10);
+  const s = li / 1.5 + row / 1.5 / N, w = lo + col / N;
+  return { code, row, col, mesh10: code + m2 + m3 + m4, mesh8: code + m2 + m3,
+           bounds: [[s, w], [s + 1 / 1.5 / N, w + 1 / N]] };
+}
+async function showCell(latlng) {
+  const c = cellAt(latlng.lat, latlng.lng);
+  if (mark) map.removeLayer(mark);
+  mark = L.rectangle(c.bounds, { color: '#111', weight: 2, fill: false, interactive: false }).addTo(map);
+  const box = $('info');
+  if (!canInflate) { box.innerHTML = '<p class="info-empty">このブラウザでは読めません。Edge か Chrome の新しいもので開いてください。</p>'; return; }
+  box.innerHTML = '<p class="info-empty">読み込み中…</p>';
+  const grid = await getDetail(c.code);
+  const k = grid ? grid[(N - 1 - c.row) * N + c.col] : 0;
+  const kind = KINDS[k];
+  box.innerHTML = (kind
+      ? `<p class="kind"><span class="chip" style="background:${kind.color}"></span>${esc(kind.name)}</p>`
+      : '<p class="kind">データなし</p>') +
+    `<dl class="kv">
+      <dt>種類コード</dt><dd>${kind ? kind.code : '―'}</dd>
+      <dt>100mメッシュ</dt><dd>${c.mesh10}</dd>
+      <dt>3次メッシュ(1km)</dt><dd>${c.mesh8}</dd>
+      <dt>緯度・経度</dt><dd>${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}</dd>
+    </dl>` +
+    (kind ? '' : '<p class="info-empty" style="margin-top:6px">海の遠く・国境の外など、調べていない所です。</p>');
+}
+map.on('click', e => showCell(e.latlng));
+
+// ---- 場所をさがす（地名・住所は国土地理院の地名検索、数字はメッシュコード）----
+function meshToBounds(s) {
+  const li = +s.slice(0, 2), lo = +s.slice(2, 4) + 100;
+  let south = li / 1.5, west = lo, h = 1 / 1.5, w = 1;
+  const steps = [[8, 4], [10, 6], [10, 8]]; // [何等分, 何けた目] 2次・3次・100m
+  for (const [div, at] of steps) {
+    if (s.length <= at) break;
+    const r = +s[at], c = +s[at + 1];
+    if (r >= div || c >= div) return null;
+    h /= div; w /= div; south += r * h; west += c * w;
+  }
+  return [[south, west], [south + h, west + w]];
+}
+let searchNo = 0;
+$('searchForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const no = ++searchNo; // 前の検索の答えがあとから来ても使わない
+  const q = $('q').value.trim().replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  const msg = $('searchMsg'), hits = $('hits');
+  hits.innerHTML = ''; msg.className = 'msg'; msg.textContent = '';
+  if (!q) return;
+  const digits = q.replace(/[-\s]/g, '');
+  if (/^\d+$/.test(digits)) {
+    const b = [4, 6, 8, 10].includes(digits.length) ? meshToBounds(digits) : null;
+    if (!b) { msg.className = 'msg ng'; msg.textContent = 'メッシュコードは 4・6・8・10 けたで入れてください。'; return; }
+    map.fitBounds(b, { maxZoom: 16 });
+    if (digits.length === 10) showCell(L.latLng((b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2));
+    msg.textContent = `メッシュ ${digits} に移動しました。`;
+    return;
+  }
+  msg.textContent = 'さがしています…';
+  try {
+    const res = await fetch('https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + encodeURIComponent(q));
+    const list = (await res.json()).slice(0, 8);
+    if (no !== searchNo) return;
+    if (!list.length) { msg.className = 'msg ng'; msg.textContent = '見つかりませんでした。ほかの書き方でためしてください。'; return; }
+    const go = f => { const [lng, lat] = f.geometry.coordinates; map.setView([lat, lng], 14); };
+    go(list[0]);
+    msg.textContent = list.length > 1 ? 'ほかの候補：' : '';
+    list.slice(1).forEach(f => {
+      const li = document.createElement('li'), a = document.createElement('a');
+      a.textContent = f.properties.title; a.tabIndex = 0;
+      a.addEventListener('click', () => go(f));
+      a.addEventListener('keydown', ev => { if (ev.key === 'Enter') go(f); });
+      li.appendChild(a); hits.appendChild(li);
+    });
+    if (list.length === 1) msg.textContent = `「${list[0].properties.title}」に移動しました。`;
+    else hits.insertAdjacentHTML('afterbegin', `<li>いま：${esc(list[0].properties.title)}</li>`);
+  } catch (err) {
+    if (no !== searchNo) return;
+    msg.className = 'msg ng'; msg.textContent = '地名検索につながりませんでした。インターネットにつながっているか確かめてください。';
+  }
+});
+
+// ---- はじめ ----
+if (!canInflate) {
+  $('zoomNote').textContent = 'このブラウザでは色が出ません。Edge か Chrome の新しいもので開いてください。';
+} else {
+  loadScript(`data/overview.js?v=${DATA_VER}`).catch(() => {
+    $('zoomNote').textContent = 'data フォルダが見つかりません。HTML と data フォルダを同じ場所に置いてください。';
+  });
+}
+</script>
+</body>
+</html>

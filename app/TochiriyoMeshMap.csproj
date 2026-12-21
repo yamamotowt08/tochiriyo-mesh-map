@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 会社のパソコンに最初から入っている .NET Framework 4.8 で動く、地図の起動アプリ。
+       地図の画面（index.html）・全国の土地利用データ（data/*.js）・Edge の部品（WebView2）を使うためのファイルを
+       EXE の中に入れ、EXE 1 つで動くようにする。 -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>TochiriyoMeshMap</AssemblyName>
+    <RootNamespace>TochiriyoMeshMap</RootNamespace>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <Product>土地利用メッシュ地図</Product>
+    <AssemblyTitle>土地利用メッシュ地図</AssemblyTitle>
+    <Version>1.0.0</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <WebView2Version>1.0.4314.35</WebView2Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="$(WebView2Version)" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- EXE の中に入れるファイル（site/ の下は、起動したときにそのままの形で取り出して地図に使う） -->
+  <PropertyGroup>
+    <WebView2Pkg>$(NuGetPackageRoot)microsoft.web.webview2/$(WebView2Version)/</WebView2Pkg>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../index.html" LogicalName="site/index.html" />
+    <EmbeddedResource Include="../data/*.js" LogicalName="site/data/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(WebView2Pkg)lib/net462/Microsoft.Web.WebView2.Core.dll" LogicalName="lib.Microsoft.Web.WebView2.Core.dll" />
+    <EmbeddedResource Include="$(WebView2Pkg)lib/net462/Microsoft.Web.WebView2.WinForms.dll" LogicalName="lib.Microsoft.Web.WebView2.WinForms.dll" />
+    <EmbeddedResource Include="$(WebView2Pkg)runtimes/win-x64/native/WebView2Loader.dll" LogicalName="native.x64.WebView2Loader.dll" />
+    <EmbeddedResource Include="$(WebView2Pkg)runtimes/win-x86/native/WebView2Loader.dll" LogicalName="native.x86.WebView2Loader.dll" />
+    <EmbeddedResource Include="$(WebView2Pkg)runtimes/win-arm64/native/WebView2Loader.dll" LogicalName="native.arm64.WebView2Loader.dll" />
+  </ItemGroup>
+
+</Project>

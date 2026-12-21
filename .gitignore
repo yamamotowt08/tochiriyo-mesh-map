@@ -1,0 +1,6 @@
+# アプリ（EXE）や配る ZIP を作るときにできるもの
+dist/
+app/bin/
+app/obj/
+*.exe
+__pycache__/
